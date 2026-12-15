@@ -56,6 +56,8 @@ class DesireHelper:
     self.lane_change_ll_prob = 1.0
     self.keep_pulse_timer = 0.0
     self.prev_one_blinker = False
+    self.prev_steering_pressed = False
+    self.steering_pressed = False
     self.desire = log.Desire.none
 
     self.arm_timer = 0.0
@@ -132,7 +134,7 @@ class DesireHelper:
 
       # LaneChangeState.preLaneChange
       elif self.lane_change_state == LaneChangeState.preLaneChange:
-        torque_applied = carstate.steeringPressed and \
+        torque_applied = self.steering_pressed and \
                          ((carstate.steeringTorque > 0 and self.lane_change_direction == LaneChangeDirection.left) or
                           (carstate.steeringTorque < 0 and self.lane_change_direction == LaneChangeDirection.right))
 
@@ -223,7 +225,7 @@ class DesireHelper:
         # Update lane change direction
         self.lane_change_direction = self.get_lane_change_direction(carstate)
 
-        torque_applied = carstate.steeringPressed and \
+        torque_applied = self.steering_pressed and \
                          ((carstate.steeringTorque > 0 and self.lane_change_direction == LaneChangeDirection.left) or
                           (carstate.steeringTorque < 0 and self.lane_change_direction == LaneChangeDirection.right))
 
@@ -272,6 +274,10 @@ class DesireHelper:
     self.lane_turn_controller.update_lane_turn(blindspot_left=carstate.leftBlindspot, blindspot_right=carstate.rightBlindspot,
                                                left_blinker=carstate.leftBlinker, right_blinker=carstate.rightBlinker, v_ego=carstate.vEgo)
     self.lane_turn_direction = self.lane_turn_controller.get_turn_direction()
+
+    # only count steering presses that start after engaging
+    self.steering_pressed = lateral_active and carstate.steeringPressed and (self.steering_pressed or not self.prev_steering_pressed)
+    self.prev_steering_pressed = carstate.steeringPressed
 
     if self._preap:
       self._update_preap(carstate, lateral_active, lane_change_prob)

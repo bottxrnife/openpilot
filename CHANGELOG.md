@@ -1,3 +1,9 @@
+Pre-AP Model S research branch · openpilot 1.0 · 2026-12-15
+========================
+* Offline development build based on NAP and sunnypilot 2026.003.000.
+* No vehicle validation. A stock pre-AP Model S cannot apply its friction brakes through this software.
+* Updated the built-in driving model, state handling, planning, driver monitoring, and device interface.
+
 sunnypilot Version 2026.002.000 (2026-06-28)
 ========================
 * What's Changed (sunnypilot/sunnypilot)

@@ -150,3 +150,14 @@ class TestPreAPSchemaContract(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestPreAPEventCompatibility(unittest.TestCase):
+  def test_sleep_warning_does_not_reuse_existing_nap_events(self):
+    from openpilot.cereal import log
+
+    events = log.OnroadEvent.EventName.schema.enumerants
+    nap_events = ["pedalCruiseEnabled", "pedalCruiseDisabled", "pedalMaxRegen", "teslaCCEngaged",
+                  "teslaCCDisengaged", "teslaCCNotArmed", "pedalNotCalibrated", "pedalUnavailable"]
+    self.assertEqual([events[name] for name in nap_events], list(range(106, 114)))
+    self.assertEqual(events["sleepWarning"], 114)

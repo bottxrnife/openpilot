@@ -189,3 +189,14 @@ def test_preap_adaptive_accel_ignores_vision_only_lead():
   assert radar_planner.output_a_target <= follow_limit + 1e-6
   assert vision_planner.output_a_target > follow_limit + 0.05
 
+
+def test_preap_force_decel_preserves_driver_monitoring_request():
+  from openpilot.selfdrive.controls.lib.longitudinal_planner import A_FORCE_DECEL_MIN, A_CRUISE_MIN
+
+  planner = LongitudinalPlanner(*make_preap_params(), init_v=20., params=_FakeParams())
+  inputs = make_planner_inputs(v_ego=20., v_cruise=25., pitch=0., throttle_probability=1.)
+  inputs["controlsState"].forceDecel = True
+  for _ in range(50):
+    planner.update(inputs)
+  assert planner.a_cruise == pytest.approx(A_FORCE_DECEL_MIN)
+  assert planner.output_a_target < A_CRUISE_MIN

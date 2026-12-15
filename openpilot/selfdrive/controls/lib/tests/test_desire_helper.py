@@ -228,3 +228,14 @@ def test_queued_change_timeout_resets_everything():
   assert dh.lane_change_state == LaneChangeState.off
   assert dh.lane_change_direction == LaneChangeDirection.none
   assert dh.queued_changes == 0
+
+
+def test_preap_press_held_through_engagement_requires_new_nudge():
+  dh = DesireHelper()
+  held = FakeCarState(left=True, lever=1, steering_pressed=True, steering_torque=1.0)
+  dh.update(FakeCarState(steering_pressed=True, steering_torque=1.0), False, 0.0)
+  _tick(dh, held, n=3)
+  assert dh.lane_change_state == LaneChangeState.preLaneChange
+  _tick(dh, FakeCarState(left=True))
+  _tick(dh, _nudge_left())
+  assert dh.lane_change_state == LaneChangeState.laneChangeStarting
