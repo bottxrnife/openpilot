@@ -3,3 +3,4 @@
 !.gitignore
 !requirements-c3.txt
 !check.py
+!test_check.py
