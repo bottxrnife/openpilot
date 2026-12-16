@@ -121,6 +121,7 @@ verified model files and cached dependencies. The tests do not require productio
 | Native CAN protocol test | Passed with DOS and H7 frames, including one-byte fragments |
 | Firmware | F4 and H7 debug images passed size, address, checksum and test-key signature checks |
 | ARM64 Linux cross-compilation | Linked camerad, pandad and the CAN protocol test. The Ubuntu 24.04 ARM64 loader resolved dependencies for all three. Only the synthetic CAN test was executed. |
+| Padded NV12 exposure | The regression failed before the fix and passed under ARM64 emulation and desktop sanitizers. The explicit SCons target is `openpilot/system/camerad/test/test_exposure`. |
 | Sensor simulation | Geometry, exposure and gain checks passed under AddressSanitizer and UndefinedBehaviorSanitizer |
 | Apple Metal inference | 16 driving and six driver-monitoring predictions across 1928×1208 and 1344×760 frames |
 
