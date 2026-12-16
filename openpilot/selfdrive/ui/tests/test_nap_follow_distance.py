@@ -2,7 +2,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import pyray as rl
+import raylib_nb as rl
 import pytest
 
 from openpilot.common.params import Params
@@ -88,7 +88,7 @@ def test_stalk_return_before_refresh_corrects_tapped_selection(follow_picker, re
   buttons = panel._follow_buttons.action_item
   buttons.set_rect(rl.Rectangle(0, 0, 560, 100))
   buttons._handle_mouse_release(rl.Vector2(520, 50))
-  assert buttons.get_selected_button() == 6
+  assert buttons.selected_button == 6
 
   deadline = time.monotonic() + 5
   while params.get("NAPFollowDistance") != 7 and time.monotonic() < deadline:
@@ -100,7 +100,7 @@ def test_stalk_return_before_refresh_corrects_tapped_selection(follow_picker, re
 
   getattr(panel, refresh)()
 
-  assert buttons.get_selected_button() == 3
+  assert buttons.selected_button == 3
   panel._params.put.assert_not_called()
   panel._params.put_bool.assert_not_called()
 
@@ -110,7 +110,7 @@ def test_visible_picker_tracks_all_external_distances_without_writing(follow_pic
   for distance in (1, 7, 2, 6, 3, 5, 4):
     params.put("NAPFollowDistance", distance, block=True)
     panel._update_state()
-    assert panel._follow_buttons.action_item.get_selected_button() == distance - 1
+    assert panel._follow_buttons.action_item.selected_button == distance - 1
 
   panel._params.put.assert_not_called()
   panel._params.put_bool.assert_not_called()
@@ -127,24 +127,24 @@ def test_live_picker_tracks_wheel_without_waiting_for_disk(follow_picker, monkey
 
   wheel._distance = 6
   panel._update_state()
-  assert panel._follow_buttons.action_item.get_selected_button() == 5
+  assert panel._follow_buttons.action_item.selected_button == 5
   assert params.get("NAPFollowDistance") == 4
 
   # A queued older write must not undo live selection.
   params.put("NAPFollowDistance", 5, block=True)
   panel._update_state()
-  assert panel._follow_buttons.action_item.get_selected_button() == 5
+  assert panel._follow_buttons.action_item.selected_button == 5
 
   panel._on_follow_distance(6)
   panel._update_state()
-  assert panel._follow_buttons.action_item.get_selected_button() == 6
+  assert panel._follow_buttons.action_item.selected_button == 6
   wheel.alive["carState"] = False
   panel._update_state()
-  assert panel._follow_buttons.action_item.get_selected_button() == 6
+  assert panel._follow_buttons.action_item.selected_button == 6
   wheel.alive["carState"] = True
   wheel._distance = 3
   panel._update_state()
-  assert panel._follow_buttons.action_item.get_selected_button() == 2
+  assert panel._follow_buttons.action_item.selected_button == 2
 
 
 def test_initial_overlay_frame_does_not_undo_picker_tap(follow_picker, feedback, monkeypatch):
@@ -157,4 +157,4 @@ def test_initial_overlay_frame_does_not_undo_picker_tap(follow_picker, feedback,
   panel._on_follow_distance(6)
   feedback.FollowDistanceIndicator().render(rl.Rectangle(0, 0, 2160, 1080), alert=True)
   panel._update_state()
-  assert panel._follow_buttons.action_item.get_selected_button() == 6
+  assert panel._follow_buttons.action_item.selected_button == 6

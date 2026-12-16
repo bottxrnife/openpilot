@@ -279,13 +279,20 @@ class GuiApplication(GuiApplicationExt):
       signal.signal(signal.SIGTERM, _close)
       atexit.register(self.close)
 
-      if ENABLE_VSYNC:
+      tici = not PC and HARDWARE.get_device_type() == 'tici'
+      if tici and (rl.native.__name__ != 'raylib_nb._raylib_headless' or not rl.cpu.software):
+        raise RuntimeError('Start the original comma three UI with RAYLIB_BACKEND=headless before importing raylib_nb')
+      if ENABLE_VSYNC and not tici:
         rl.set_config_flags(rl.ConfigFlags.FLAG_VSYNC_HINT)
 
       rl.init_window(self._scaled_width, self._scaled_height, title)
-      if not PC and HARDWARE.get_device_type() == 'tici':
+      if tici:
         from openpilot.system.ui.lib.tici_display import TiciDisplay
-        self._tici_display = TiciDisplay(rl, self._scaled_width, self._scaled_height, title)
+        try:
+          self._tici_display = TiciDisplay(rl, self._scaled_width, self._scaled_height, title, vsync=ENABLE_VSYNC)
+        except BaseException:
+          rl.close_window()
+          raise
       # past window setup, raylib logs every file, image and texture it loads at INFO (~450 lines, 330 kB per UI start).
       # keep the setup lines, forward only warnings and errors from here on
       rl.set_trace_log_level(rl.TraceLogLevel.LOG_WARNING)
