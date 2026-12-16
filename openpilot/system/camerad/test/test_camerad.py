@@ -81,7 +81,7 @@ class TestCamerad(OpenpilotTestCase):
   @classmethod
   def setUpClass(cls):
     super().setUpClass()
-    # Panda generates camera FSIN, including the cabin camera's 25ms stagger.
+    # Panda generates the camera frame sync pulses.
     panda_serials = check_panda_support(Panda.list())
     assert len(panda_serials) == 1, "panda not ready for camera synchronization"
     flash_panda(panda_serials[0])  # flashes only when out of date, asserts it boots
@@ -119,10 +119,15 @@ class TestCamerad(OpenpilotTestCase):
     laggy_frames = {k: v for k, v in diffs.items() if v > 1.1}
     assert len(laggy_frames) == 0, f"Frames not synced properly: {laggy_frames=}"
 
-    # cabin camera should be staggered ~25ms from road camera
+    # The AR0231 cabin camera starts with the road cameras. Newer sensors are staggered by half a frame.
+    cabin = self.logs['cabinCameraState']
+    road = self.logs['narrowRoadCameraState']
     for i in n:
-      offset_ms = abs(self.logs['cabinCameraState']['timestampSof'][i] - self.logs['narrowRoadCameraState']['timestampSof'][i]) / 1e6
-      assert 20 < offset_ms < 30, f"cabin camera stagger out of range at frame {i}: {offset_ms:.1f}ms (expected ~25ms)"
+      offset_ms = abs(int(cabin['timestampSof'][i]) - int(road['timestampSof'][i])) / 1e6
+      if cabin['sensor'][i] == 'ar0231':
+        assert offset_ms <= 1.1, f"cabin camera not synced at frame {i}: {offset_ms:.1f}ms"
+      else:
+        assert 20 < offset_ms < 30, f"cabin camera stagger out of range at frame {i}: {offset_ms:.1f}ms (expected ~25ms)"
 
   def test_sanity_checks(self):
     self._sanity_checks(self.logs)

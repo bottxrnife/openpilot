@@ -38,6 +38,10 @@ submodule_python_paths = [
   Dir("#teleoprtc_repo").abspath,
   Dir("#tinygrad_repo").abspath,
 ]
+# Keep C3 build tools separate from the device runtime.
+if COMMA_HARDWARE:
+  submodule_python_paths.insert(0, "/data/c3_deps/nap-1.0/build")
+
 for p in reversed(submodule_python_paths):
   if p not in sys.path:
     sys.path.insert(0, p)
@@ -59,6 +63,8 @@ assert arch in [
 ]
 
 pkg_names = ['acados', 'capnproto', 'ffmpeg', 'json11', 'ncurses', 'zstd']
+if arch != "Darwin" or GetOption("extras"):
+  pkg_names.append('libusb')
 pkgs = [importlib.import_module(name) for name in pkg_names]
 acados = pkgs[pkg_names.index('acados')]
 ffmpeg = pkgs[pkg_names.index('ffmpeg')]
@@ -171,6 +177,8 @@ if arch == "comma_arm64":
   env.Append(LIBPATH=[
     "/usr/lib/aarch64-linux-gnu",
   ])
+  # The original comma three kernel uses the older Qualcomm camera ABI.
+  env.Append(CPPPATH=["#openpilot/third_party/linux/include"])
   arch_flags = ["-D__COMMA_HARDWARE__", "-mcpu=cortex-a57"]
   env.Append(CCFLAGS=arch_flags)
   env.Append(CXXFLAGS=arch_flags)

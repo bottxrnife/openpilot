@@ -16,6 +16,11 @@ unset LOG_ROOT COMMA_CACHE
 mkdir -p "$PARAMS_ROOT"
 ulimit -c 0
 
+bash setup_c3_preap.sh --check
+python panda/tests/dos/verify_build.py
+openpilot/selfdrive/pandad/tests/test_pandad_canprotocol
+python -m pytest -q --tb=short -o addopts='' panda/tests/usbprotocol panda/tests/test_build.py
+
 # Include the legacy cases that the submodule's own pytest config deselects.
 python -m pytest -q --tb=short -o addopts='' \
   opendbc_repo/opendbc/car/tesla/preap/tests \
@@ -36,6 +41,7 @@ with OpenpilotPrefix():
 ' -q --tb=short "${tests[@]}" \
   openpilot/selfdrive/controls/lib/tests/test_desire_helper.py \
   openpilot/selfdrive/controls/tests/test_radard.py \
+  openpilot/selfdrive/pandad/tests/test_panda_health_pin.py \
   openpilot/selfdrive/monitoring/test_monitoring.py \
   openpilot/sunnypilot/models/tests/test_default_model.py \
   openpilot/sunnypilot/modeld_v2/tests/test_parse_model_outputs.py

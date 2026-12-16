@@ -126,7 +126,7 @@ class HardwareComma(HardwareBase):
       return int(f.read())
 
   def set_ir_power(self, percent: int):
-    if self.get_device_type() == "tizi":
+    if self.get_device_type() in ("tici", "tizi"):
       return
 
     value = int((percent / 100) * 300)
@@ -324,7 +324,7 @@ class HardwareComma(HardwareBase):
     if self.amplifier is not None:
       self.amplifier.set_global_shutdown(amp_disabled=powersave_enabled)
       if not powersave_enabled:
-        self.amplifier.initialize_configuration()
+        self.amplifier.initialize_configuration(self.get_device_type())  # C3_AMP: per-model amp config
 
     # *** CPU config ***
 
@@ -339,8 +339,18 @@ class HardwareComma(HardwareBase):
       gov = 'ondemand' if powersave_enabled else 'performance'
       sudo_write(gov, f'/sys/devices/system/cpu/cpufreq/policy{n}/scaling_governor')
       if not powersave_enabled:
-        # cap max core freq to 1689 Mhz
-        sudo_write('1689600', f'/sys/devices/system/cpu/cpufreq/policy{n}/scaling_max_freq')
+        # C3_CPU_FREQ: upstream caps the big cluster at 1689 MHz (commaai#38132), added for
+        # tizi/mici after the C3 was deprecated. On tici (SDM845, 2.8 GHz big cores) that cap
+        # starves core 4, where card, controlsd and selfdrived are all pinned: selfdrived's
+        # 100 Hz loop falls to ~90.6 Hz, right on Ratekeeper.lagging's 90 Hz threshold, so any
+        # extra load from engaging trips selfdrivedLagging -- "System Lagging" while driving and
+        # "Selfdrive Process Lagging: Reboot Your Device" blocking engagement. Measured on a C3:
+        # capped 90.6 Hz, uncapped 100.0 Hz. Run tici at its hardware max instead, as 0.11.1 did.
+        if self.get_device_type() == 'tici':
+          with open(f'/sys/devices/system/cpu/cpufreq/policy{n}/cpuinfo_max_freq') as f:
+            sudo_write(f.read().strip(), f'/sys/devices/system/cpu/cpufreq/policy{n}/scaling_max_freq')
+        else:
+          sudo_write('1689600', f'/sys/devices/system/cpu/cpufreq/policy{n}/scaling_max_freq')
 
     # *** IRQ config ***
 
@@ -362,7 +372,7 @@ class HardwareComma(HardwareBase):
 
   def initialize_hardware(self):
     if self.amplifier is not None:
-      self.amplifier.initialize_configuration()
+      self.amplifier.initialize_configuration(self.get_device_type())  # C3_AMP: per-model amp config
 
     # Allow hardwared to write engagement status to kmsg
     subprocess.run("sudo chmod a+w /dev/kmsg", shell=True)

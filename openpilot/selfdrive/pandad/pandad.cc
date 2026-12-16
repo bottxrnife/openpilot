@@ -36,13 +36,20 @@ Panda *connect(std::string serial) {
     return nullptr;
   }
 
+  if (Hardware::get_device_type() == cereal::InitData::DeviceType::TICI &&
+      panda->hw_type != cereal::PandaState::PandaType::DOS) {
+    throw std::runtime_error("Original comma three requires the internal DOS panda");
+  }
+
   // common panda config
   if (getenv("BOARDD_LOOPBACK")) {
     panda->set_loopback(true);
   }
 
-  for (int i = 0; i < PANDA_CAN_CNT; i++) {
-    panda->set_can_fd_auto(i, true);
+  if (panda->hw_type != cereal::PandaState::PandaType::DOS) {
+    for (int i = 0; i < PANDA_CAN_CNT; i++) {
+      panda->set_can_fd_auto(i, true);
+    }
   }
 
   bool is_supported_panda = std::find(SUPPORTED_PANDA_TYPES.begin(), SUPPORTED_PANDA_TYPES.end(), panda->hw_type) != SUPPORTED_PANDA_TYPES.end();
@@ -52,7 +59,7 @@ Panda *connect(std::string serial) {
     return panda.release();
   }
 
-  if (!panda->up_to_date() && !getenv("BOARDD_SKIP_FW_CHECK")) {
+  if (!panda->up_to_date() && (panda->hw_type == cereal::PandaState::PandaType::DOS || !getenv("BOARDD_SKIP_FW_CHECK"))) {
     throw std::runtime_error("Panda firmware out of date. Run pandad.py to update.");
   }
 
@@ -372,6 +379,11 @@ void pandad_run(Panda *panda) {
   // Main loop: receive CAN first, then process lower priority panda and peripheral state.
   while (!do_exit) {
     can_recv(panda, &pm);
+    if (!panda->healthy()) {
+      LOGE("Lost panda communication, stopping pandad");
+      do_exit = true;
+      break;
+    }
 
     // Process peripheral state at 20 Hz
     if (rk.frame() % 5 == 0) {

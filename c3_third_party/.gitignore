@@ -1,0 +1,5 @@
+# Only source and the wheel manifest belong in this directory.
+*
+!.gitignore
+!requirements-c3.txt
+!check.py

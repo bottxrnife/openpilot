@@ -12,20 +12,18 @@ function agnos_init {
   # set success flag for current boot slot
   sudo abctl --set_success
 
-  # Check if AGNOS update is required
-  if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
-    AGNOS_PY="$DIR/openpilot/common/hardware/comma/agnos.py"
-    MANIFEST="$DIR/openpilot/system/hardware/comma/agnos.json"
-    if "$AGNOS_PY" --verify "$MANIFEST"; then
-      sudo reboot
-    fi
-    while true; do
-      "$DIR/openpilot/common/hardware/comma/updater" "$AGNOS_PY" "$MANIFEST"
-    done
-  fi
 }
 
 function launch {
+  # Refuse other hardware and OS images before touching the running installation.
+  if [ ! -f /AGNOS ] || [ "$(tr -d '\000' </sys/firmware/devicetree/base/model)" != "comma tici" ]; then
+    echo 'This branch requires an original comma three (tici).' >&2
+    return 1
+  fi
+  case "$(cat /VERSION)" in
+    12.6|12.8) ;;
+    *) echo 'Unsupported AGNOS version. This branch does not install OS images.' >&2; return 1 ;;
+  esac
   # Remove orphaned git lock if it exists on boot
   [ -f "$DIR/.git/index.lock" ] && rm -f "$DIR/.git/index.lock"
 
@@ -51,8 +49,6 @@ function launch {
           mv "$DIR" /data/safe_staging/old_openpilot
           mv "${STAGING_ROOT}/finalized" "$DIR"
           cd "$DIR"
-          # releases before the openpilot/ move can't swap AGNOS on newer AGNOS, use ours
-          [ ! -L system/hardware/tici/agnos.json ] && /data/safe_staging/old_openpilot/openpilot/common/hardware/comma/agnos.py --verify system/hardware/tici/agnos.json && sudo reboot
 
           echo "Restarting launch script ${LAUNCHER_LOCATION}"
           unset AGNOS_VERSION
@@ -65,9 +61,17 @@ function launch {
     fi
   fi
 
+  bash "$DIR/setup_c3_preap.sh" || return 1
+  local deps=/data/c3_deps/nap-1.0
+  export RAYLIB_BACKEND=headless
+  export XDG_RUNTIME_DIR="/var/tmp/weston" WAYLAND_DISPLAY="wayland-0"
+  export PATH="$deps/runtime/bin:$deps/build/bin:$deps/runtime/gcc_arm_none_eabi/toolchain/bin:$PATH"
+  for bin in "$deps/runtime"/*/install/bin; do
+    [ -d "$bin" ] && export PATH="$bin:$PATH"
+  done
   # handle pythonpath
   ln -sfn "$(pwd)" /data/pythonpath
-  export PYTHONPATH="$PWD"
+  export PYTHONPATH="$deps/runtime:$PWD"
 
   # submodule package symlinks for PYTHONPATH imports on device.
   # on PC these come from editable installs via pyproject.toml / uv.
@@ -88,7 +92,7 @@ function launch {
   # start manager
   cd openpilot/system/manager
   if [ ! -f "$DIR/prebuilt" ]; then
-    ./build.py
+    ./build.py || return 1
   fi
   ./manager.py
 

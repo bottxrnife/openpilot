@@ -14,7 +14,7 @@ typedef enum {
   ISP_BPS_PROCESSED,  // fully processed image through the BPS
 } SpectraOutputType;
 
-// For the comma 3X three camera platform
+// Camera positions shared by the three-camera platforms.
 
 struct CameraConfig {
   int camera_num;

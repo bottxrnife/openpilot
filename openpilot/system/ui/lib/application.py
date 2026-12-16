@@ -25,7 +25,7 @@ from openpilot.system.ui.sunnypilot.lib.application import GuiApplicationExt
 if TYPE_CHECKING:
   from openpilot.system.ui.widgets import Widget
 
-_DEFAULT_FPS = int(os.getenv("FPS", {'tizi': 20}.get(HARDWARE.get_device_type(), 60)))
+_DEFAULT_FPS = int(os.getenv("FPS", {'tici': 20, 'tizi': 20}.get(HARDWARE.get_device_type(), 60)))
 MOUSE_THREAD_RATE = 140  # touch controller runs at 140Hz
 MAX_TOUCH_SLOTS = 2
 TOUCH_HISTORY_TIMEOUT = 3.0  # Seconds before touch points fade out
@@ -193,6 +193,7 @@ class MouseState:
 
 class GuiApplication(GuiApplicationExt):
   def __init__(self, width: int | None = None, height: int | None = None):
+    self._tici_display = None
     self._set_log_callback()
 
     self._fonts: dict[FontWeight, rl.Font] = {}
@@ -282,6 +283,9 @@ class GuiApplication(GuiApplicationExt):
         rl.set_config_flags(rl.ConfigFlags.FLAG_VSYNC_HINT)
 
       rl.init_window(self._scaled_width, self._scaled_height, title)
+      if not PC and HARDWARE.get_device_type() == 'tici':
+        from openpilot.system.ui.lib.tici_display import TiciDisplay
+        self._tici_display = TiciDisplay(rl, self._scaled_width, self._scaled_height, title)
       # past window setup, raylib logs every file, image and texture it loads at INFO (~450 lines, 330 kB per UI start).
       # keep the setup lines, forward only warnings and errors from here on
       rl.set_trace_log_level(rl.TraceLogLevel.LOG_WARNING)
@@ -565,6 +569,9 @@ class GuiApplication(GuiApplicationExt):
     if not PC:
       self._mouse.stop()
 
+    if self._tici_display is not None:
+      self._tici_display.close()
+      self._tici_display = None
     self.close_ffmpeg()
 
     rl.close_window()
@@ -654,6 +661,8 @@ class GuiApplication(GuiApplicationExt):
         if self._grid_size > 0:
           self._draw_grid()
 
+        if self._tici_display is not None:
+          self._tici_display.present()
         rl.end_drawing()
 
         self._frame += 1

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 
 from panda import Panda
 
@@ -11,18 +12,22 @@ from openpilot.system.hardware.hardwared import ignition_from_panda_states
 
 
 HEALTH_STRUCT = Panda.HEALTH_STRUCT
-IGNITION_CAN_INDEX = 9
+FLAGS_INDEX = 8
 
 
 def _panda_state_from_health(ignition_can):
   health_fields = [0] * len(HEALTH_STRUCT.unpack(bytes(HEALTH_STRUCT.size)))
-  health_fields[IGNITION_CAN_INDEX] = int(ignition_can)
-  health = HEALTH_STRUCT.unpack(HEALTH_STRUCT.pack(*health_fields))
+  health_fields[FLAGS_INDEX] = Panda.HEALTH_FLAG_IGNITION_CAN if ignition_can else 0
+  panda = object.__new__(Panda)
+  panda.health_version = Panda.HEALTH_PACKET_VERSION
+  panda._handle = Mock()
+  panda._handle.controlRead.return_value = HEALTH_STRUCT.pack(*health_fields)
+  health = panda.health()
 
   ps = log.PandaState.new_message()
-  ps.ignitionCan = bool(health[IGNITION_CAN_INDEX])
-  ps.ignitionLine = False
-  ps.pandaType = log.PandaState.PandaType.uno
+  ps.ignitionCan = health["ignition_can"]
+  ps.ignitionLine = health["ignition_line"]
+  ps.pandaType = log.PandaState.PandaType.dos
   return ps
 
 
@@ -46,6 +51,9 @@ class TestPreAPIgnitionPandaState(unittest.TestCase):
       "GTW_status", bus, {"GTW_statusCounter": counter, "GTW_driveRailReq": int(drive_rail)},
       fix_checksum=fix_checksum,
     )
+
+  def test_dos_no_ignition(self):
+    self.assertFalse(ignition_from_panda_states([_panda_state_from_health(False)]))
 
   def test_ignition_can_pkt_feeds_pandastate_ignitionCan(self):
     self.safety.ignition_can_hook(self._msg(0, 1))

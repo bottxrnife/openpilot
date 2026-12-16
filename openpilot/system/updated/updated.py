@@ -207,6 +207,9 @@ def handle_agnos_update() -> None:
   # prevent an openpilot getting swapped in with a mismatched or partially downloaded agnos
   set_consistent_flag(False)
 
+  if HARDWARE.get_device_type() == "tici":
+    raise RuntimeError("C3 requires a matching legacy AGNOS image. Refusing a background OS change.")
+
   cloudlog.info(f"Beginning background installation for AGNOS {updated_version}")
 
   manifest_path = os.path.join(OVERLAY_MERGED, "openpilot/system/hardware/comma/agnos.json")
