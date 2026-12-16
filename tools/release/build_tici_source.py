@@ -15,15 +15,13 @@ import subprocess
 import sys
 import tempfile
 
+from check_tici_source import CHANNEL, MODULES, OPTIONAL, verify
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import lfs
 
-C3_BRANCH = '1-tici'
-CHESTNUT = 'openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl'
 AMD_FIXTURES = 'tinygrad_repo/test/mockgpu/amd/gfx1200_hw/'
-MODULES = {'msgq_repo', 'opendbc_repo', 'panda', 'rednose_repo', 'teleoprtc_repo', 'tinygrad_repo',
-           'openpilot/sunnypilot/neural_network_data'}
 
 
 def git(root, *args, data=None):
@@ -83,7 +81,7 @@ def copy_source(repo, commit, prefix, dest, metadata, files):
         if objects.stdout.read(1) != b'\n':
           raise RuntimeError(f'Truncated blob at {name}')
         pointer = lfs.parse_pointer(blob)
-        if name == CHESTNUT:
+        if name == OPTIONAL:
           if pointer is None:
             raise RuntimeError('Expected a pointer for the optional Chestnut artifact')
           metadata['excluded_lfs'][name] = pointer[0]
@@ -111,11 +109,13 @@ def copy_source(repo, commit, prefix, dest, metadata, files):
 
 
 def build(dest):
+  if ROOT != lfs.ROOT.resolve():
+    raise ValueError("Run this tool from within the input repository")
   dest = dest.resolve()
   if dest.is_relative_to(ROOT) or dest.exists():
     raise ValueError('Use a new destination outside the source tree')
   commit = rev(ROOT, 'HEAD')
-  metadata = {'source': commit, 'channel': C3_BRANCH, 'submodules': {}, 'assets': {}, 'excluded_lfs': {}}
+  metadata = {'source': commit, 'channel': CHANNEL, 'submodules': {}, 'assets': {}, 'excluded_lfs': {}}
   files = set()
   dest.parent.mkdir(parents=True, exist_ok=True)
   with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -128,7 +128,7 @@ def build(dest):
       copy_source(ROOT / name, info['commit'], name + '/', stage, metadata, files)
     if (stage / 'prebuilt').exists() or not (stage / 'launch_openpilot.sh').stat().st_mode & 0o111:
       raise RuntimeError('Missing executable launcher or unexpected prebuilt marker')
-    git(stage, 'init', '-q', '-b', C3_BRANCH)
+    git(stage, 'init', '-q', '-b', CHANNEL)
     git(stage, '-c', 'core.autocrlf=false', '-c', 'core.attributesFile=/dev/null', 'add', '--force', '--all')
     for name, info in metadata['submodules'].items():
       info['tree'] = git(stage, 'write-tree', '--prefix=' + name + '/').decode().strip()
@@ -142,8 +142,7 @@ def build(dest):
     email = git(ROOT, 'config', 'user.email').decode().strip()
     git(stage, '-c', 'user.name=' + name, '-c', 'user.email=' + email, 'commit', '-q', '-m',
         f'Original comma three bench source from {commit}')
-    if git(stage, 'submodule', 'status') or git(stage, 'status', '--porcelain'):
-      raise RuntimeError('Unexpected gitlinks or uncommitted files')
+    verify(stage, commit)
     stage.rename(dest)
   print(f"Built {rev(dest, 'HEAD')} with {len(files)} inputs and {len(metadata['assets'])} verified assets at {dest}")
 

@@ -17,6 +17,9 @@ mkdir -p "$PARAMS_ROOT"
 ulimit -c 0
 
 bash setup_c3_preap.sh --check
+if [ -f c3_release.json ]; then
+  python tools/release/check_tici_source.py
+fi
 python -m pytest -q --tb=short -o addopts='' c3_third_party/test_check.py
 python panda/tests/dos/verify_build.py
 openpilot/selfdrive/pandad/tests/test_pandad_canprotocol
