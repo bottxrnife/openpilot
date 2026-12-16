@@ -1,6 +1,8 @@
 Pre-AP Model S research branch · openpilot 1.0 · 2026-12-15
 ========================
-* Offline development build based on NAP and sunnypilot 2026.003.000.
+* Original comma three bench port based on NAP and sunnypilot 2026.003.000.
+* Added C3 camera, USB, firmware, audio and display support. Requires an existing AGNOS 12.6 or 12.8 system.
+* Verified the desktop build, model inference and native CAN parser. Physical device validation remains open.
 * No vehicle validation. A stock pre-AP Model S cannot apply its friction brakes through this software.
 * Updated the built-in driving model, state handling, planning, driver monitoring, and device interface.
 

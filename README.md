@@ -1,14 +1,15 @@
-# NotAutopilot for openpilot 1.0
+# NotAutopilot 1.0 for the original comma three
 
-This branch integrates comma’s December 15, 2026 release with NotAutopilot for the 2012–2014 pre-Autopilot Tesla Model S.
+The `nap-openpilot-1.0-tici` branch integrates comma’s December 15, 2026 release with NotAutopilot for the 2012–2014 pre-Autopilot Tesla Model S.
 It builds on NAP’s sunnypilot integration and retains its vehicle interface, monitoring extensions, and device settings.
 
-**Research build for offline testing.** No validation on a comma device or in a vehicle. The stock pre-AP Model S has no
+**Bench research only.** The Mac build and synthetic tests pass. Device boot and vehicle behavior are unverified.
+The normal launcher can write firmware to the internal Panda. Keep this source off a vehicle. The stock pre-AP Model S has no
 software-controlled friction brakes. A requested deceleration in a simulation does not establish stopping capability.
 Do not rely on this branch for stopping at traffic lights, collision avoidance, or stop-and-go driving.
 
 See the [integration notes and desktop test procedure](docs-nap/openpilot-1.0.md).
-The inherited sunnypilot documentation below describes the parent project.
+The inherited sunnypilot documentation below describes the parent project. Its installation links do not install this port.
 
 ---
 

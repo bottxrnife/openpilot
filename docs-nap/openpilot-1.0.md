@@ -1,4 +1,11 @@
-# Pre-AP Model S integration for openpilot 1.0
+# Pre-AP Model S and openpilot 1.0 on the original comma three
+
+**Bench research only.** This port targets the 2012–2014 pre-AP Model S and the original comma three.
+The host and firmware build on a development Mac. No physical device or vehicle has been tested.
+The normal launcher can update internal Panda firmware. Keep it off a vehicle. The desktop commands below use no attached hardware.
+
+Use the `nap-openpilot-1.0-tici` branch. The generic `nap-openpilot-1.0` branch lacks C3 hardware support.
+[Comma lists 0.10.0 as the original three's last supported release](https://github.com/commaai/hardware/blob/master/comma_three/README.md).
 
 ## Source and scope
 
@@ -7,12 +14,15 @@
 | NAP host | [NotAutopilot naponsp-dev at 1fab2c5](https://github.com/NotAutopilot/openpilot/tree/1fab2c559b905f38ef8405c583b3a8171200a2e5) |
 | Upstream release | [commaai 1.0 at 5df3948](https://github.com/commaai/openpilot/commit/5df3948e31e94c423a7402d06a19d7c3cf64383d) |
 | Vehicle interface | [NAP opendbc at 9908716](https://github.com/NotAutopilot/opendbc/tree/990871660fedbb6c4ee36ce42b192051d2284c76) |
-| Panda interface | [NAP panda at 5d86342](https://github.com/NotAutopilot/panda/tree/5d86342e8a504974cb19c1861b1c8a42af3b822f) |
+| C3 hardware reference | [MagZu naponsp-C3-alpha at d568246](https://github.com/MagZu/openpilot/tree/d568246fb3990c7bd7a2dcd5950453c003c04206) |
+| Panda interface | [Original three build at b06046c](https://github.com/bottxrnife/panda/tree/b06046ce729dfc839d0070fd14a37cee3abfd792) based on [NAP 5d86342](https://github.com/NotAutopilot/panda/tree/5d86342e8a504974cb19c1861b1c8a42af3b822f) |
 
 The host port uses the upstream changes from [bcb9f1f to 5df3948](https://github.com/commaai/openpilot/compare/bcb9f1f...5df3948).
-The baseline is the closest matching upstream source snapshot in the NAP tree. The fork keeps NAP's pinned submodules,
+The source is the December 15 release commit on comma's master branch. Its driving-model pointer differs from
+the earlier [v1.0 tag](https://github.com/commaai/openpilot/tree/v1.0). The model digest in this fork matches the December 15 source.
+The baseline is the closest matching upstream source snapshot in the NAP tree. The fork keeps the NAP vehicle interface,
 sunnypilot integrations, dependency lock, CI configuration, and model store. The openpilot header reports 1.0.
-The separate sunnypilot interface version remains 2026.003.000. The OS target is AGNOS 20.8.
+The separate sunnypilot interface version remains 2026.003.000. The original three keeps its existing AGNOS 12.6 or 12.8 system.
 
 - **Inference.** Scarab is the bundled small model. The upstream ONNX differs from Crumbly Cheddar only by an empty
   protobuf description. The same weights retain their previous sunnypilot catalog reference. The runtime now swaps
@@ -26,30 +36,79 @@ The separate sunnypilot interface version remains 2026.003.000. The OS target is
 - **Hardware.** NAP's vehicle and panda interfaces are coupled. Keep the submodule revisions together. The desktop
   tests do not exercise device boot, OS updates, a vehicle bus, steering, pedal hardware, or braking.
 
-## Reproduce on an Apple silicon Mac
+## How the original three differs
 
-Use a clean developer checkout with Git, Python 3, uv, and the Xcode command-line tools. The checkout uses
-the repository's LFS client. The large optional Chestnut artifact is unnecessary for this test.
+- The launcher checks for the original `comma tici` device and an existing legacy OS. The controller keeps the
+  upstream channel check. The updater refuses background OS changes. The OS manifests are from
+  [release-tici](https://github.com/commaai/openpilot/tree/release-tici/system/hardware/tici).
+- The camera driver restores AR0231 sensors and the matching image-processing data. OX03C10 uses the 1.0 timing.
+  The microphone, IR illumination, speakers and camera synchronization still need physical checks.
+- The display code renders the 1.0 interface into a CPU buffer. The older AGNOS Wayland client presents that
+  buffer and handles touch. The new renderer and the legacy window library must coexist. A mock test covers the
+  interface between them. Weston, the display orientation and touch latency remain unverified.
+- The pinned [Panda build](https://github.com/bottxrnife/panda/blob/b06046ce729dfc839d0070fd14a37cee3abfd792/DOS.md)
+  uses USB and the DOS STM32F413 board. Both F4 and H7 use the same NAP safety registry. The original F4 has
+  one ADC and lacks H7 ECC monitoring. An H7 firmware image cannot pass the C3 signature check. Automatic USB
+  DFU recovery is disabled on the C3 to avoid selecting an unidentified board. The ordinary firmware update path
+  remains active for an identified internal DOS board.
+
+## Reproduce the desktop checks
+
+These commands require Git, Python 3.12, uv, Xcode command-line tools, an Apple silicon Mac and a clean checkout.
+The two model files and native dependencies must be available from the project's external stores. The optional
+Chestnut file can stay as an LFS pointer. The full tinygrad test fixtures can take several gigabytes.
 
 ```sh
-GIT_LFS_SKIP_SMUDGE=1 git clone --depth=1 --branch nap-openpilot-1.0 https://github.com/bottxrnife/openpilot.git nap-1.0
-cd nap-1.0
-GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive --depth=1 --jobs=4
-python3 lfs.py pull --exclude='openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl'
-uv sync --frozen --extra tools --extra testing
-uv pip install --python .venv/bin/python pytest hypothesis parameterized
+export GIT_LFS_SKIP_SMUDGE=1
+git clone --depth=1 --branch nap-openpilot-1.0-tici https://github.com/bottxrnife/openpilot.git nap-1.0-c3
+cd nap-1.0-c3
+git submodule update --init --recursive --depth=1 --jobs=4
+unset GIT_LFS_SKIP_SMUDGE
+uv sync --frozen --extra tools
+uv pip install --python .venv/bin/python pytest==9.2.0 hypothesis==6.176.0 parameterized==0.9.0
 source .venv/bin/activate
+python lfs.py pull --exclude='openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl'
+bash setup_c3_preap.sh --check
 scons -j6 --minimal
+scons -j4 openpilot/selfdrive/pandad/tests/test_pandad_canprotocol
+bash tools/nap_preap_tests.sh
 python -m openpilot.tools.nap_model_smoke
 ```
 
-The smoke test checks the two ONNX digests and sends synthetic frames at 1344×760 and 1928×1208 through the compiled
-model, the output parser, the model message builder, and a synthetic pre-AP planner. It checks state-buffer swaps and
-finite, changing predictions. It does not launch the manager or connect to vehicle hardware.
+The `--check` option is read-only. It checks the dependency lists against the lockfile and distinguishes
+downloaded ONNX data from pointers. Running setup with no arguments is device-specific and changes the
+software environment. It requires the legacy AGNOS CPython 3.12 environment and downloads pinned dependencies.
 
-## Limits of validation
+## Offline validation on December 15, 2026
 
-A desktop test cannot establish roadworthiness, control timing, or hardware compatibility. In particular, the
-[pre-AP braking limits](https://notautopilot.com/wiki/getting-started/safety-and-limitations) still apply. The project
-describes [research use in controlled environments](https://notautopilot.com/safety). The upstream release notes
-describe features on supported vehicles and do not validate them on a pre-AP Tesla.
+A fresh checkout resolved all seven submodules. The second Mac build used the same verified ONNX files
+and cached dependencies. The large optional AMD mock GPU fixtures were omitted. The tests do not require
+production signing keys.
+
+| Check | Result |
+| --- | --- |
+| Desktop SCons minimal build | Passed |
+| Panda USB and build tests | 15 passed |
+| NAP vehicle and safety tests | 465 passed, 44 skipped |
+| Host, radar, monitoring, pre-AP integration and C3 tests | 395 passed |
+| Native CAN protocol test | Passed with DOS and H7 frames, including one-byte fragments |
+| Firmware | F4 and H7 debug images passed size, address, checksum and test-key signature checks |
+| ARM64 Linux cross-compilation | Eight camera and six Panda communication source files compiled to object files. Full device executables were not linked. |
+| Sensor simulation | Geometry, exposure and gain checks passed under AddressSanitizer and UndefinedBehaviorSanitizer |
+| Apple Metal inference | 16 driving and six driver-monitoring predictions across 1928×1208 and 1344×760 frames |
+
+The checks ran 875 Python tests successfully. The 44 skips include hardware-specific inherited test cases
+and a missing recorded route. The model test checks both ONNX digests, state-buffer swaps, predictions,
+driver-state messages and finite results from the synthetic pre-AP planner. Synthetic frames do not measure
+real driving quality or detection accuracy.
+
+## Validation still required
+
+An isolated, unconnected device bench is needed to confirm boot, USB enumeration, firmware compatibility,
+safety faults and relay behavior, camera timing, audio alerts, display and touch, driver monitoring,
+thermal stability and the 100 Hz control loop. A successful desktop build establishes none of these.
+
+The [pre-AP braking limits](https://notautopilot.com/wiki/getting-started/safety-and-limitations) apply.
+A stock 2012 Model S has no NAP-controlled friction brakes. The optional pedal does not add them.
+In some pedal configurations, braking can leave lateral assistance active. The project describes
+[research use in controlled environments](https://notautopilot.com/safety).
