@@ -65,10 +65,10 @@ function launch {
   # Both the /tmp ramdisk and the writable /home overlay are small on C3.
   export TMPDIR=/data/tmp XDG_CACHE_HOME=/data/tmp/cache PIP_NO_CACHE_DIR=1
   mkdir -p "$XDG_CACHE_HOME" || return 1
-  bash "$DIR/setup_c3_preap.sh" || return 1
+  export XDG_RUNTIME_DIR="/var/tmp/weston" WAYLAND_DISPLAY="wayland-0"
+  /usr/local/venv/bin/python -B "$DIR/c3_third_party/startup.py" || return 1
   local deps=/data/c3_deps/nap-1.0
   export RAYLIB_BACKEND=headless
-  export XDG_RUNTIME_DIR="/var/tmp/weston" WAYLAND_DISPLAY="wayland-0"
   export PATH="$deps/runtime/bin:$deps/build/bin:$deps/runtime/gcc_arm_none_eabi/toolchain/bin:$PATH"
   for bin in "$deps/runtime"/*/install/bin; do
     [ -d "$bin" ] && export PATH="$bin:$PATH"

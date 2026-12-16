@@ -84,7 +84,7 @@ if [[ ! -d "$deps/$wheels" ]]; then
   trap 'rm -rf -- "$stage"' EXIT
   for target in runtime build; do
     "$py" -m pip install --no-deps --only-binary=:all: --require-hashes \
-      --target "$stage/$target" -r "${!target}"
+      --target "$stage/$target" -r "${!target}" || exit 75
   done
   # The AGNOS pyray 5 client speaks Weston. The 1.0 renderer lives in its
   # independent raylib_nb package. Keep the newer CFFI bindings build-only.
