@@ -172,6 +172,7 @@ if arch != "comma_arm64":
 
 # Arch-specific flags and paths
 if arch == "comma_arm64":
+  env["ENV"]["XDG_CACHE_HOME"] = os.environ.get("XDG_CACHE_HOME", "/data/tmp/cache")
   env["CC"] = "clang"
   env["CXX"] = "clang++"
   env.Append(LIBPATH=[

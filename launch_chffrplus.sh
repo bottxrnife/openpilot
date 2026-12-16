@@ -61,6 +61,10 @@ function launch {
     fi
   fi
 
+  cd "$DIR" || return 1
+  # Both the /tmp ramdisk and the writable /home overlay are small on C3.
+  export TMPDIR=/data/tmp XDG_CACHE_HOME=/data/tmp/cache PIP_NO_CACHE_DIR=1
+  mkdir -p "$XDG_CACHE_HOME" || return 1
   bash "$DIR/setup_c3_preap.sh" || return 1
   local deps=/data/c3_deps/nap-1.0
   export RAYLIB_BACKEND=headless
@@ -90,7 +94,7 @@ function launch {
   tmux capture-pane -pq -S-1000 > /tmp/launch_log
 
   # start manager
-  cd openpilot/system/manager
+  cd openpilot/system/manager || return 1
   if [ ! -f "$DIR/prebuilt" ]; then
     ./build.py || return 1
   fi

@@ -17,6 +17,7 @@ mkdir -p "$PARAMS_ROOT"
 ulimit -c 0
 
 bash setup_c3_preap.sh --check
+python -m pytest -q --tb=short -o addopts='' c3_third_party/test_check.py
 python panda/tests/dos/verify_build.py
 openpilot/selfdrive/pandad/tests/test_pandad_canprotocol
 python -m pytest -q --tb=short -o addopts='' panda/tests/usbprotocol panda/tests/test_build.py
@@ -45,3 +46,19 @@ with OpenpilotPrefix():
   openpilot/selfdrive/monitoring/test_monitoring.py \
   openpilot/sunnypilot/models/tests/test_default_model.py \
   openpilot/sunnypilot/modeld_v2/tests/test_parse_model_outputs.py
+
+# Exercise UI and startup in a separate process with device discovery disabled.
+export SCALE=1 FAKEUPLOAD=1 PREPAREONLY=1 NOBOARD=1 TMPDIR="$tmp"
+python -c '
+import sys
+from openpilot.common.prefix import OpenpilotPrefix
+import pytest
+with OpenpilotPrefix():
+  sys.exit(pytest.main(sys.argv[1:]))
+' -q --tb=short \
+  openpilot/selfdrive/ui/tests/test_nap_follow_distance.py \
+  openpilot/selfdrive/ui/tests/test_tesla_hands_on_settings.py \
+  openpilot/sunnypilot/selfdrive/car/tesla/preap/tools/tests/test_pedal_wizard_ui.py \
+  openpilot/sunnypilot/selfdrive/car/tests/test_tesla_settings_pedal_bus.py \
+  openpilot/system/manager/test/test_manager.py \
+  openpilot/system/hardware/tests/test_power_monitoring.py
