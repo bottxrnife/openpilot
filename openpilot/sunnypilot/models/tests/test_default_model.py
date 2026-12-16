@@ -5,7 +5,9 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 
+import json
 import os
+from pathlib import Path
 import subprocess
 
 from openpilot.sunnypilot import get_file_hash
@@ -17,6 +19,10 @@ from openpilot.common.test import OpenpilotTestCase
 
 def _get_lfs_oid(path: str) -> str:
   """Extract the LFS OID (SHA256 of actual content) from git, works whether the file is smudged or not."""
+  if Path("c3_release.json").is_file():
+    # The C3 export records the upstream pointer but omits the optional Chestnut payload.
+    manifest = json.loads(subprocess.check_output(["git", "show", "HEAD:c3_release.json"]))
+    return manifest['excluded_lfs'][path]
   pointer = subprocess.check_output(["git", "show", f"HEAD:{path}"], text=True)
   for line in pointer.splitlines():
     if line.startswith("oid sha256:"):

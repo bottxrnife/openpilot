@@ -1,6 +1,7 @@
-"""Guard: pandad.cc health_t members must exist on the committed panda gitlink."""
+"""Guard: pandad.cc health_t members must exist in the pinned submodule or packaged Panda tree."""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -34,12 +35,20 @@ def _panda_gitlink_sha(root: Path) -> str:
     ["git", "ls-tree", "HEAD", "panda"], cwd=root, text=True,
   ).strip()
   parts = line.split()
+  if len(parts) >= 3 and parts[1] == "tree":
+    metadata = json.loads(subprocess.check_output(["git", "show", "HEAD:c3_release.json"], cwd=root))
+    expected = metadata["submodules"]["panda"]["tree"]
+    assert parts[2] == expected, "Packaged Panda differs from the release manifest"
+    return expected
   if len(parts) < 3 or parts[1] != "commit":
     raise AssertionError(f"HEAD panda gitlink is not a commit: {line!r}")
   return parts[2]
 
 
 def _panda_checkout_sha(root: Path) -> str:
+  if (root / "c3_release.json").exists():
+    subprocess.check_call(["git", "diff", "--quiet", "HEAD", "--", "panda"], cwd=root)
+    return subprocess.check_output(["git", "rev-parse", "HEAD:panda"], cwd=root, text=True).strip()
   return subprocess.check_output(
     ["git", "rev-parse", "HEAD"], cwd=root / "panda", text=True,
   ).strip()

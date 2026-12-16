@@ -27,7 +27,7 @@ release = not os.path.exists(File('#.gitmodules').abspath) # file absent on rele
 AddOption('--minimal',
           action='store_false',
           dest='extras',
-          default=(not COMMA_HARDWARE and not release),
+          default=(not COMMA_HARDWARE and (not release or os.path.isfile('c3_release.json'))),
           help='the minimum build to run openpilot. no tests, tools, etc.')
 
 submodule_python_paths = [
