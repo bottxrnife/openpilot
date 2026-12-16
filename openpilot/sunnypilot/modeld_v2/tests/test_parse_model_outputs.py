@@ -1,0 +1,140 @@
+import numpy as np
+
+from openpilot.common.test import OpenpilotTestCase
+from openpilot.sunnypilot.modeld_v2.constants import ModelConstants
+from openpilot.sunnypilot.modeld_v2.parse_model_outputs import Parser, _infer_mhp, sigmoid, softmax
+
+LEAD_SELECTION = ModelConstants.LEAD_MHP_SELECTION
+LEAD_TRAJ_LEN = ModelConstants.LEAD_TRAJ_LEN
+LEAD_WIDTH = ModelConstants.LEAD_WIDTH
+LEAD_MHP_N = ModelConstants.LEAD_MHP_N
+
+
+def _unique_xyva(shape, origin, step):
+  idx = np.arange(int(np.prod(shape)), dtype=np.float32).reshape(shape)
+  return origin + step * idx
+
+
+def test_lead_144_concatenated_means_then_logstds():
+  batch = 2
+  shape = (batch, LEAD_SELECTION, LEAD_TRAJ_LEN, LEAD_WIDTH)
+  means = _unique_xyva(shape,
+                       np.array([38.0, -1.1, 18.5, -0.15], dtype=np.float32),
+                       np.array([0.07, 0.003, 0.025, 0.002], dtype=np.float32))
+  stds = _unique_xyva(shape,
+                      np.array([1.1, 0.22, 0.55, 0.28], dtype=np.float32),
+                      np.array([0.012, 0.0015, 0.006, 0.0025], dtype=np.float32))
+
+  raw = np.concatenate([means.reshape(batch, -1), np.log(stds.reshape(batch, -1))], axis=1)
+  parsed = Parser(ignore_missing=True).parse_outputs({'lead': raw})
+
+  np.testing.assert_allclose(parsed['lead'], means, rtol=1e-5, atol=1e-6)
+  np.testing.assert_allclose(parsed['lead_stds'], stds, rtol=1e-5, atol=1e-6)
+
+
+def test_lead_102_weighted_selection_pairs_means_and_stds():
+  batch = 2
+  hyp_shape = (batch, LEAD_MHP_N, LEAD_TRAJ_LEN, LEAD_WIDTH)
+  means = _unique_xyva(hyp_shape,
+                       np.array([32.0, -0.9, 14.0, -0.25], dtype=np.float32),
+                       np.array([0.11, 0.004, 0.03, 0.003], dtype=np.float32))
+  stds = _unique_xyva(hyp_shape,
+                      np.array([0.9, 0.18, 0.45, 0.24], dtype=np.float32),
+                      np.array([0.01, 0.0012, 0.005, 0.002], dtype=np.float32))
+
+  # Each batch selects both hypotheses, with different winners per batch.
+  logits = np.array([
+    [[8.0, -8.0, 7.0], [-8.0, 8.0, -7.0]],
+    [[-8.0, 8.0, -7.0], [8.0, -8.0, 7.0]],
+  ], dtype=np.float32)
+  winners = np.array([[0, 1, 0], [1, 0, 1]])
+
+  raw = np.concatenate([
+    means.reshape(batch, LEAD_MHP_N, -1),
+    np.log(stds.reshape(batch, LEAD_MHP_N, -1)),
+    logits,
+  ], axis=-1).reshape(batch, -1)
+
+  parsed = Parser(ignore_missing=True).parse_outputs({'lead': raw})
+  expected_means = means[np.arange(batch)[:, None], winners]
+  expected_stds = stds[np.arange(batch)[:, None], winners]
+
+  np.testing.assert_allclose(parsed['lead'], expected_means, rtol=1e-5, atol=1e-6)
+  np.testing.assert_allclose(parsed['lead_stds'], expected_stds, rtol=1e-5, atol=1e-6)
+
+
+class TestParseModelOutputs(OpenpilotTestCase):
+  def test_infer_mhp_lead(self):
+    in_hypotheses, out_selections = _infer_mhp(102, 24)
+    assert in_hypotheses == 2
+    assert out_selections == 3
+
+  def test_infer_mhp_plan(self):
+    in_hypotheses, out_selections = _infer_mhp(4955, 495)
+    assert in_hypotheses == 5
+    assert out_selections == 1
+
+  def test_infer_mhp_non_mdn(self):
+    in_hypotheses, out_selections = _infer_mhp(48, 24)
+    assert in_hypotheses == 1
+    assert out_selections == 0
+
+  def test_check_missing_raises(self):
+    parser = Parser(ignore_missing=False)
+    with self.assertRaises(ValueError):
+      parser.check_missing({}, "missing_key")
+
+  def test_check_missing_ignored(self):
+    parser = Parser(ignore_missing=True)
+    assert parser.check_missing({}, "missing_key") is True
+
+  def test_binary_crossentropy(self):
+    parser = Parser()
+    raw_logits = np.array([[-10.0, 0.0, 10.0]], dtype=np.float32)
+    outs = {"meta": raw_logits.copy()}
+    parser.parse_binary_crossentropy("meta", outs)
+    expected_probabilities = sigmoid(raw_logits)
+    np.testing.assert_allclose(outs["meta"], expected_probabilities, rtol=1e-5, atol=1e-6)
+
+  def test_categorical_crossentropy(self):
+    parser = Parser()
+    raw_logits = np.array([[1.0, 2.0, 3.0]], dtype=np.float32)
+    outs = {"desire_state": raw_logits.copy()}
+    parser.parse_categorical_crossentropy("desire_state", outs)
+    expected_probabilities = softmax(raw_logits)
+    np.testing.assert_allclose(outs["desire_state"], expected_probabilities, rtol=1e-5, atol=1e-6)
+
+  def test_parse_vision_outputs(self):
+    parser = Parser()
+    pose_raw = np.zeros((1, ModelConstants.POSE_WIDTH * 2), dtype=np.float32)
+    road_transform_raw = np.zeros((1, ModelConstants.POSE_WIDTH * 2), dtype=np.float32)
+    lead_raw = np.zeros((1, 102), dtype=np.float32)
+    meta_raw = np.zeros((1, 55), dtype=np.float32)
+    vision_outputs = {"pose": pose_raw, "road_transform": road_transform_raw, "lead": lead_raw, "meta": meta_raw}
+    parsed = parser.parse_vision_outputs(vision_outputs)
+    assert "pose" in parsed
+    assert "road_transform" in parsed
+    assert "lead" in parsed
+    assert "meta" in parsed
+    assert parsed["pose"].shape == (1, ModelConstants.POSE_WIDTH)
+    assert parsed["lead"].shape == (1, ModelConstants.LEAD_MHP_SELECTION, ModelConstants.LEAD_TRAJ_LEN, ModelConstants.LEAD_WIDTH)
+
+  def test_parse_policy_outputs(self):
+    parser = Parser()
+    plan_raw = np.zeros((1, 4955), dtype=np.float32)
+    desire_state_raw = np.zeros((1, ModelConstants.DESIRE_PRED_WIDTH), dtype=np.float32)
+    action_raw = np.zeros((1, ModelConstants.ACTION_WIDTH * 2), dtype=np.float32)
+    policy_outputs = {"plan": plan_raw, "desire_state": desire_state_raw, "action": action_raw}
+    parsed = parser.parse_policy_outputs(policy_outputs)
+    assert parsed["plan"].shape == (1, ModelConstants.IDX_N, ModelConstants.PLAN_WIDTH)
+    assert parsed["action"].shape == (1, ModelConstants.ACTION_WIDTH)
+    assert parsed["desire_state"].shape == (1, ModelConstants.DESIRE_PRED_WIDTH)
+
+  def test_parse_outputs_combined(self):
+    parser = Parser()
+    outputs = {"plan": np.zeros((1, 4955), dtype=np.float32), "pose": np.zeros((1, ModelConstants.POSE_WIDTH * 2),
+               dtype=np.float32), "meta": np.zeros((1, 55), dtype=np.float32)}
+    parsed = parser.parse_outputs(outputs)
+    assert parsed["plan"].shape == (1, ModelConstants.IDX_N, ModelConstants.PLAN_WIDTH)
+    assert parsed["pose"].shape == (1, ModelConstants.POSE_WIDTH)
+    assert parsed["meta"].shape == (1, 55)

@@ -1,0 +1,4 @@
+# Device wheels live under /data/c3_deps/nap-1.0.
+*
+!.gitignore
+!requirements-build.txt

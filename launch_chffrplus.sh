@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+
+DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
+
+source "$DIR/launch_env.sh"
+
+function agnos_init {
+  # TODO: move this to agnos
+  sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
+  rm -f /data/scons_cache/config.lock
+
+  # set success flag for current boot slot
+  sudo abctl --set_success
+
+}
+
+function launch {
+  # Refuse other hardware and OS images before touching the running installation.
+  if [ ! -f /AGNOS ] || [ "$(tr -d '\000' </sys/firmware/devicetree/base/model)" != "comma tici" ]; then
+    echo 'This branch requires an original comma three (tici).' >&2
+    return 1
+  fi
+  case "$(cat /VERSION)" in
+    12.6|12.8) ;;
+    *) echo 'Unsupported AGNOS version. This branch does not install OS images.' >&2; return 1 ;;
+  esac
+  # Remove orphaned git lock if it exists on boot
+  [ -f "$DIR/.git/index.lock" ] && rm -f "$DIR/.git/index.lock"
+
+  # Check to see if there's a valid overlay-based update available. Conditions
+  # are as follows:
+  #
+  # 1. The DIR init file has to exist, with a newer modtime than anything in
+  #    the DIR Git repo. This checks for local development work or the user
+  #    switching branches/forks, which should not be overwritten.
+  # 2. The FINALIZED consistent file has to exist, indicating there's an update
+  #    that completed successfully and synced to disk.
+
+  if [ -f "${DIR}/.overlay_init" ]; then
+    find "${DIR}/.git" -newer "${DIR}/.overlay_init" | grep -q '.' 2> /dev/null
+    if [ $? -eq 0 ]; then
+      echo "${DIR} has been modified, skipping overlay update installation"
+    else
+      if [ -f "${STAGING_ROOT}/finalized/.overlay_consistent" ]; then
+        if [ ! -d /data/safe_staging/old_openpilot ]; then
+          echo "Valid overlay update found, installing"
+          LAUNCHER_LOCATION="${BASH_SOURCE[0]}"
+
+          mv "$DIR" /data/safe_staging/old_openpilot
+          mv "${STAGING_ROOT}/finalized" "$DIR"
+          cd "$DIR"
+
+          echo "Restarting launch script ${LAUNCHER_LOCATION}"
+          unset AGNOS_VERSION
+          exec "${LAUNCHER_LOCATION}"
+        else
+          echo "openpilot backup found, not updating"
+          # TODO: restore backup? This means the updater didn't start after swapping
+        fi
+      fi
+    fi
+  fi
+
+  cd "$DIR" || return 1
+  # Both the /tmp ramdisk and the writable /home overlay are small on C3.
+  export TMPDIR=/data/tmp XDG_CACHE_HOME=/data/tmp/cache PIP_NO_CACHE_DIR=1
+  mkdir -p "$XDG_CACHE_HOME" || return 1
+  bash "$DIR/setup_c3_preap.sh" || return 1
+  local deps=/data/c3_deps/nap-1.0
+  export RAYLIB_BACKEND=headless
+  export XDG_RUNTIME_DIR="/var/tmp/weston" WAYLAND_DISPLAY="wayland-0"
+  export PATH="$deps/runtime/bin:$deps/build/bin:$deps/runtime/gcc_arm_none_eabi/toolchain/bin:$PATH"
+  for bin in "$deps/runtime"/*/install/bin; do
+    [ -d "$bin" ] && export PATH="$bin:$PATH"
+  done
+  # handle pythonpath
+  ln -sfn "$(pwd)" /data/pythonpath
+  export PYTHONPATH="$deps/runtime:$PWD"
+
+  # submodule package symlinks for PYTHONPATH imports on device.
+  # on PC these come from editable installs via pyproject.toml / uv.
+  ln -sfn msgq_repo/msgq msgq
+  ln -sfn opendbc_repo/opendbc opendbc
+  ln -sfn rednose_repo/rednose rednose
+  ln -sfn teleoprtc_repo/teleoprtc teleoprtc
+  ln -sfn tinygrad_repo/tinygrad tinygrad
+
+  # hardware specific init
+  if [ -f /AGNOS ]; then
+    agnos_init
+  fi
+
+  # write tmux scrollback to a file
+  tmux capture-pane -pq -S-1000 > /tmp/launch_log
+
+  # start manager
+  cd openpilot/system/manager || return 1
+  if [ ! -f "$DIR/prebuilt" ]; then
+    ./build.py || return 1
+  fi
+  ./manager.py
+
+  # if broken, keep on screen error
+  while true; do sleep 1; done
+}
+
+launch

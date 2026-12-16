@@ -1,0 +1,14 @@
+Import('env', 'arch', 'common', 'messaging')
+
+if arch != 'Darwin' or GetOption('extras'):
+  libs = [common, messaging, 'pthread', 'usb-1.0']
+  sources = ['panda.cc', 'panda_comms.cc']
+  if arch != 'Darwin':
+    sources.append('spi.cc')
+  panda = env.Library('panda', sources)
+  if arch != 'Darwin':
+    env.Program('pandad', ['main.cc', 'pandad.cc', 'panda_safety.cc'], LIBS=[panda] + libs)
+
+  if GetOption('extras'):
+    frameworks = ['CoreFoundation', 'IOKit', 'Security'] if arch == 'Darwin' else []
+    env.Program('tests/test_pandad_canprotocol', ['tests/test_pandad_canprotocol.cc'], LIBS=[panda] + libs, FRAMEWORKS=frameworks)

@@ -1,0 +1,3 @@
+# SCons subprocesses use this Cython compiler for the acados Python bindings.
+# SCons itself and nanobind must be importable before SConstruct sets up its paths.
+cython==3.3.1 --hash=sha256:5f08b3eaa639005bea6ab119ebbd6e30656e448981e7a124d80b409760d06c15
