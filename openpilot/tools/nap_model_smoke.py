@@ -68,6 +68,27 @@ def check_model(width: int, height: int):
   print(f'{width}x{height}: {model.model_device}, 8 changing predictions and finite pre-AP plans')
 
 
+def check_monitoring(width: int, height: int):
+  from openpilot.selfdrive.modeld import dmonitoringmodeld as dm
+
+  state = dm.ModelState(width, height)
+  frame = np.zeros(state.frame_buf_params[3], dtype=np.uint8)
+  calib = np.zeros(state.numpy_inputs["calib"].size, dtype=np.float32)
+  previous = None
+  for i in range(3):
+    frame.fill(32 + i * 64)
+    output, dt = state.run(frame, calib, np.eye(3, dtype=np.float32))
+    assert np.isfinite(output).all()
+    assert previous is None or not np.array_equal(previous, output)
+    previous = output.copy()
+    parsed = dm.parse_model_output(dm.slice_outputs(output, state.output_slices))
+    parsed['raw_pred'] = output.tobytes()
+    msg = dm.get_driverstate_packet(parsed, i, 0, dt, dt).driverStateV2
+    for driver in (msg.leftDriverData, msg.rightDriverData):
+      assert 0 <= driver.sleepProb <= 1 and 0 <= driver.faceProb <= 1
+  print(f'{width}x{height}: {state.DEV}, 3 driver-monitoring predictions and messages')
+
+
 def main():
   if Path('/AGNOS').exists() or not __debug__:
     raise SystemExit('Run on a desktop with Python assertions enabled.')
@@ -81,6 +102,7 @@ def main():
   with OpenpilotPrefix():
     for width, height in [(1344, 760), (1928, 1208)]:
       check_model(width, height)
+      check_monitoring(width, height)
 
 
 if __name__ == '__main__':

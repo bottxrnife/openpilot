@@ -47,19 +47,25 @@ class ModelState:
     with open(MODELS_DIR / f'dm_warp_{cam_w}x{cam_h}_tinygrad.pkl', "rb") as f:
       self.image_warp = pickle.load(f)['run']
 
-  def run(self, buf: VisionBuf, calib: np.ndarray, transform: np.ndarray) -> tuple[np.ndarray, float]:
+  def run(self, buf: VisionBuf | np.ndarray, calib: np.ndarray, transform: np.ndarray) -> tuple[np.ndarray, float]:
     self.numpy_inputs['calib'][0,:] = calib
 
     t1 = time.perf_counter()
     self.tensor_inputs['calib']._buffer().copy_from(self.calib_host)
 
-    ptr = np.frombuffer(buf.data, dtype=np.uint8).ctypes.data
-    # There is a ringbuffer of imgs, just cache tensors pointing to all of them
-    if ptr not in self._blob_cache:
-      self._blob_cache[ptr] = Tensor.from_blob(ptr, (self.frame_buf_params[3],), dtype='uint8', device=self.DEV)
+    if isinstance(buf, np.ndarray) or self.DEV == "METAL":
+      # Metal's external pointer is an MTLBuffer, not a host NV12 address.
+      pixels = np.frombuffer(buf.data, dtype=np.uint8, count=self.frame_buf_params[3])
+      frame = Tensor(pixels, device=self.DEV).realize()
+    else:
+      ptr = np.frombuffer(buf.data, dtype=np.uint8).ctypes.data
+      # Reuse the zero-copy input tensors for the device camera ring buffer.
+      if ptr not in self._blob_cache:
+        self._blob_cache[ptr] = Tensor.from_blob(ptr, (self.frame_buf_params[3],), dtype='uint8', device=self.DEV)
+      frame = self._blob_cache[ptr]
 
     self.warp_inputs_np['transform'][:] = transform[:]
-    self.tensor_inputs['input_img'] = self.image_warp(input_frame=self._blob_cache[ptr], M_inv=self.warp_inputs['transform'])
+    self.tensor_inputs['input_img'] = self.image_warp(input_frame=frame, M_inv=self.warp_inputs['transform'])
 
     self.model_run(output_buffers=self.outputs, **self.tensor_inputs)
     output = self.outputs['outputs'].numpy().astype(np.float32).reshape(-1)

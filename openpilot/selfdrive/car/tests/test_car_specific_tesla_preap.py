@@ -1,6 +1,6 @@
 """Tesla Pre-AP pedal calibration and authority-failure events.
 
-CarSpecificEvents must raise pedalNotCalibrated only when:
+CarEvents must raise pedalNotCalibrated only when:
   carFingerprint == TESLA_MODEL_S_PREAP  (pre-AP car)
   and not pcmCruise                      (pedal mode — we're the longitudinal actuator)
   and nap_conf.pedal_calibrated is False (calibration not trusted)
@@ -19,7 +19,7 @@ from opendbc.can import CANPacker
 from opendbc.car import CanData
 from opendbc.car.car_helpers import interfaces
 
-from openpilot.selfdrive.car.car_specific import CarSpecificEvents
+from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.selfdrived.events import ET, EVENTS
 
 
@@ -49,7 +49,7 @@ def _make_cs():
 
 def _run(cp, calibrated, cs=None):
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=calibrated):
-    ce = CarSpecificEvents(cp)
+    ce = CarEvents(cp)
     events = ce.update(cs or _make_cs(), _make_cs(), car.CarControl.new_message())
   return events.names
 
@@ -166,7 +166,7 @@ def test_pedal_acquisition_failure_keeps_lateral_and_surfaces_alert():
     assert not public_state.pedalLongActive
     assert public_state.pedalAuthorityFailed
 
-    events = CarSpecificEvents(cp).update(public_state, _make_cs(), control)
+    events = CarEvents(cp).update(public_state, _make_cs(), control)
     assert EventName.pedalUnavailable in events.names
 
     event_types = EVENTS[EventName.pedalUnavailable]
@@ -179,7 +179,7 @@ def test_preap_pedal_first_pull_does_not_pcm_enable():
   cs = _make_cs()
   cs.cruiseState.enabled = True
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(cs, cs_prev, car.CarControl.new_message())
+    events = CarEvents(cp).update(cs, cs_prev, car.CarControl.new_message())
   assert EventName.pcmEnable not in events.names
   assert EventName.pcmDisable not in events.names
 
@@ -187,7 +187,7 @@ def test_preap_pedal_first_pull_does_not_pcm_enable():
 def test_preap_pedal_idle_does_not_pcm_disable():
   cp = _make_cp(pcm_cruise=False, op_long=True)
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(_make_cs(), _make_cs(), car.CarControl.new_message())
+    events = CarEvents(cp).update(_make_cs(), _make_cs(), car.CarControl.new_message())
   assert EventName.pcmDisable not in events.names
   assert EventName.pcmEnable not in events.names
 
@@ -198,14 +198,14 @@ def test_preap_nopedal_first_pull_still_pcm_enables():
   cs = _make_cs()
   cs.cruiseState.enabled = True
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(cs, cs_prev, car.CarControl.new_message())
+    events = CarEvents(cp).update(cs, cs_prev, car.CarControl.new_message())
   assert EventName.pcmEnable in events.names
 
 
 def test_preap_nopedal_idle_still_pcm_disables():
   cp = _make_cp(pcm_cruise=True, op_long=False)
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(_make_cs(), _make_cs(), car.CarControl.new_message())
+    events = CarEvents(cp).update(_make_cs(), _make_cs(), car.CarControl.new_message())
   assert EventName.pcmDisable in events.names
 
 
@@ -218,7 +218,7 @@ def test_preap_pedal_cancel_button_still_user_disables():
   be.pressed = True
   cs.buttonEvents = [be]
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(cs, _make_cs(), car.CarControl.new_message())
+    events = CarEvents(cp).update(cs, _make_cs(), car.CarControl.new_message())
   assert EventName.buttonCancel in events.names
 
 
@@ -234,7 +234,7 @@ def test_preap_pedal_stalk_adjust_is_not_enable_or_cancel():
   be.pressed = True
   cs.buttonEvents = [be]
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(cs, cs_prev, car.CarControl.new_message())
+    events = CarEvents(cp).update(cs, cs_prev, car.CarControl.new_message())
   assert EventName.pcmEnable not in events.names
   assert EventName.buttonEnable not in events.names
   assert EventName.buttonCancel not in events.names
@@ -247,6 +247,6 @@ def test_preap_pedal_permanent_steer_fault_is_immediate_disable():
   cs.enableLongControl = True
   cs.steerFaultPermanent = True
   with patch(NAP_CONF_PATH, new_callable=PropertyMock, return_value=True):
-    events = CarSpecificEvents(cp).update(cs, _make_cs(), car.CarControl.new_message())
+    events = CarEvents(cp).update(cs, _make_cs(), car.CarControl.new_message())
   assert EventName.steerUnavailable in events.names
   assert ET.IMMEDIATE_DISABLE in EVENTS[EventName.steerUnavailable]

@@ -5,13 +5,14 @@ import requests
 import re
 
 from openpilot.common.basedir import BASEDIR
-from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot import get_file_hash
 from openpilot.sunnypilot.models.model_name import DEFAULT_MODEL, DEFAULT_BIG_MODEL
 from openpilot.sunnypilot.models.fetcher import ModelFetcher
 
 
 def get_default_model() -> str:
+  from openpilot.selfdrive.ui.ui_state import ui_state
+
   show_big_model = (ui_state.chestnut_present
                     and (ui_state.chestnut_active or ui_state.chestnut_loading or ui_state.is_offroad()))
 
