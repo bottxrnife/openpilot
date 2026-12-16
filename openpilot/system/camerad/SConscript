@@ -10,4 +10,4 @@ if arch != "Darwin":
   env.Program('camerad', ['main.cc', camera_obj, camera_common], LIBS=libs)
   # Hardware builds omit desktop extras. Build this synthetic test only when named.
   if 'openpilot/system/camerad/test/test_exposure' in COMMAND_LINE_TARGETS:
-    env.Program('test/test_exposure', ['test/test_exposure.cc', camera_common], LIBS=libs)
+    env.Program('test/test_exposure', ['test/test_exposure.cc', camera_common], LIBS=[visionipc, messaging, common])
