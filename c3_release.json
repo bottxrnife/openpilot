@@ -286,7 +286,7 @@
   "excluded_lfs": {
     "openpilot/selfdrive/modeld/models/big_driving_tinygrad.pkl": "165e00a350b6361bf8fb06c296fb8e5f1f5b65464b48836bb88080f32d2b1ed0"
   },
-  "source": "b396c493853da92bb6a5710c9ac18d7d0fe0817f",
+  "source": "47fa4fc85ac8dc1cae68931eb67c66f09e9f1a7a",
   "submodules": {
     "msgq_repo": {
       "commit": "5ae2281f6f2af3b3540eacd37c3365db88638b8d",
