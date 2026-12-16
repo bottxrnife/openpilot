@@ -42,6 +42,7 @@ The separate sunnypilot interface version remains 2026.003.000. The original thr
   upstream channel check. The updater refuses background OS changes. The OS manifests are from
   [release-tici](https://github.com/commaai/openpilot/tree/release-tici/system/hardware/tici).
 - The camera driver restores AR0231 sensors and the matching image-processing data. OX03C10 uses the 1.0 timing.
+  Automatic exposure samples each NV12 row using its actual stride. For a 1928-pixel image, that is 2048 bytes per row.
   The microphone, IR illumination, speakers and camera synchronization still need physical checks.
 - The display code renders the 1.0 interface into a CPU buffer. The older AGNOS Wayland client presents that
   buffer and handles touch. The new renderer and the legacy window library must coexist. A mock test covers the
@@ -79,25 +80,59 @@ The `--check` option is read-only. It checks the dependency lists against the lo
 downloaded ONNX data from pointers. Running setup with no arguments is device-specific and changes the
 software environment. It requires the legacy AGNOS CPython 3.12 environment and downloads pinned dependencies.
 
-## Offline validation on December 15, 2026
+## Original comma three source package
 
-A fresh checkout resolved all seven submodules. The second Mac build used the same verified ONNX files
-and cached dependencies. The large optional AMD mock GPU fixtures were omitted. The tests do not require
-production signing keys.
+The development branch uses Git submodules and LFS. The `1-tici` bench branch exports the same source as a
+single shallow clone, which avoids fetching the history of seven dependencies during setup. It bundles the
+standard model and driver monitoring model. It omits the optional Chestnut payload, large AMD test fixtures,
+repository-specific checkout metadata and GitHub Actions workflows. It has no prebuilt marker.
+
+To produce a local test checkout, start in the development checkout above with the LFS cache populated.
+The destination must be new. These commands neither publish a branch nor start a device.
+
+```sh
+python tools/release/build_tici_source.py ../nap-c3-package
+git clone --branch 1-tici --depth=1 --recurse-submodules "file://$(cd ../nap-c3-package && pwd)" ../nap-c3-test
+python tools/release/check_tici_source.py ../nap-c3-test --source "$(git rev-parse HEAD)"
+```
+
+The release audit checks the branch, file modes, pinned dependency trees and all 281 asset digests.
+The package still requires internet access on first boot for 17 hash-pinned ARM64 wheels
+(about 65 MiB to download, 220 MiB unpacked). It keeps the
+[AGNOS USB Python binding](https://github.com/commaai/agnos-builder/blob/1a63095a4932/userspace/uv/pyproject.toml)
+and its Wayland client. The additional packages and temporary build files stay on the writable
+[data partition](https://github.com/commaai/agnos-builder/blob/1a63095a4932/userspace/files/fstab).
+A first boot compiles the native code, firmware and models locally. A successful installer download alone
+does not demonstrate a working build. The installer can replace an existing checkout before the first build.
+
+## Offline validation on December 16, 2026
+
+A fresh shallow clone of the package passed the release audit. A clean Apple silicon build used the
+verified model files and cached dependencies. The tests do not require production signing keys.
 
 | Check | Result |
 | --- | --- |
 | Desktop SCons minimal build | Passed |
+| C3 bootstrap and manifest tests | 21 passed |
 | Panda USB and build tests | 15 passed |
 | NAP vehicle and safety tests | 465 passed, 44 skipped |
-| Host, radar, monitoring, pre-AP integration and C3 tests | 395 passed |
+| Host, radar, monitoring, pre-AP integration and C3 tests | 403 passed |
+| Tesla settings, pedal wizard, manager preparation and power monitoring | 55 passed |
 | Native CAN protocol test | Passed with DOS and H7 frames, including one-byte fragments |
 | Firmware | F4 and H7 debug images passed size, address, checksum and test-key signature checks |
-| ARM64 Linux cross-compilation | Eight camera and six Panda communication source files compiled to object files. Full device executables were not linked. |
+| ARM64 Linux cross-compilation | Linked camerad, pandad and the CAN protocol test. The Ubuntu 24.04 ARM64 loader resolved dependencies for all three. Only the synthetic CAN test was executed. |
 | Sensor simulation | Geometry, exposure and gain checks passed under AddressSanitizer and UndefinedBehaviorSanitizer |
 | Apple Metal inference | 16 driving and six driver-monitoring predictions across 1928×1208 and 1344×760 frames |
 
-The checks ran 875 Python tests successfully. The 44 skips include hardware-specific inherited test cases
+In an isolated ARM64 QEMU guest, the AGNOS 5.5.0.2 Wayland bindings and the 1.0 software renderer
+loaded together. The guest passed the bootstrap module checks and a dry run of the SCons build graph.
+Tests exercised a 2160×1080 frame upload, spinner, home screen, sidebar, two-slot input
+and a simulated settings tap. Padded synthetic camera frames exercised the road, wide and mirrored cabin views.
+The last GPU upload, hardware and UI state were substituted. The font loader
+reported partial glyph coverage. The original Qualcomm compiler produced two small test kernels for the
+Adreno 630. There was no GPU execution. These are additional experiments outside the desktop script.
+
+The checks ran 959 Python tests successfully. The 44 skips include hardware-specific inherited test cases
 and a missing recorded route. The model test checks both ONNX digests, state-buffer swaps, predictions,
 driver-state messages and finite results from the synthetic pre-AP planner. Synthetic frames do not measure
 real driving quality or detection accuracy.
