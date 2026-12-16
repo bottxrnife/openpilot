@@ -53,6 +53,14 @@ The separate sunnypilot interface version remains 2026.003.000. The original thr
   DFU recovery is disabled on the C3 to avoid selecting an unidentified board. The ordinary firmware update path
   remains active for an identified internal DOS board.
 
+- Original three devices use the legacy 75 °C cooling setpoint and 60–100 °C fan ramp with the 1.0
+  controller and fan limits. Alert gain uses the original three's ambient sound calibration.
+- AGNOS 12.x hosts ModemManager. When the later shared-memory modem state is missing, this build
+  queries that service without changing its configuration. Responses are cached for one second, and
+  callers wait up to 250 ms. The modem may still be unavailable at registration time.
+- The DOS board reports zero current in `peripheralState`. The power monitor uses the separate
+  INA231 sensor. Actual battery measurements and shutdown behavior require a physical device.
+
 ## Reproduce the desktop checks
 
 These commands require Git, Python 3.12, uv, Xcode command-line tools, an Apple silicon Mac and a clean checkout.
@@ -102,7 +110,9 @@ The package still requires internet access on first boot for 17 hash-pinned ARM6
 [AGNOS USB Python binding](https://github.com/commaai/agnos-builder/blob/1a63095a4932/userspace/uv/pyproject.toml)
 and its Wayland client. The additional packages and temporary build files stay on the writable
 [data partition](https://github.com/commaai/agnos-builder/blob/1a63095a4932/userspace/files/fstab).
-A first boot compiles the native code, firmware and models locally. A successful installer download alone
+After two seconds of setup, the launcher requests a progress screen through the existing AGNOS
+graphics library. If installation or validation fails, tapping the error screen runs setup again.
+Setup must succeed before the launcher continues to the local native, firmware and model build. A successful installer download alone
 does not demonstrate a working build. The installer can replace an existing checkout before the first build.
 
 ## Offline validation on December 16, 2026
@@ -113,11 +123,11 @@ verified model files and cached dependencies. The tests do not require productio
 | Check | Result |
 | --- | --- |
 | Desktop SCons minimal build | Passed |
-| C3 bootstrap and manifest tests | 21 passed |
+| C3 bootstrap and manifest tests | 33 passed |
 | Panda USB and build tests | 15 passed |
 | NAP vehicle and safety tests | 465 passed, 44 skipped |
-| Host, radar, monitoring, pre-AP integration and C3 tests | 403 passed |
-| Tesla settings, pedal wizard, manager preparation and power monitoring | 55 passed |
+| Host, radar, monitoring, pre-AP integration and C3 tests | 427 passed |
+| Tesla settings, pedal wizard, manager preparation and power monitoring and cooling | 60 passed |
 | Native CAN protocol test | Passed with DOS and H7 frames, including one-byte fragments |
 | Firmware | F4 and H7 debug images passed size, address, checksum and test-key signature checks |
 | ARM64 Linux cross-compilation | Linked camerad, pandad and the CAN protocol test. The Ubuntu 24.04 ARM64 loader resolved dependencies for all three. Only the synthetic CAN test was executed. |
@@ -133,7 +143,14 @@ The last GPU upload, hardware and UI state were substituted. The font loader
 reported partial glyph coverage. The original Qualcomm compiler produced two small test kernels for the
 Adreno 630. There was no GPU execution. These are additional experiments outside the desktop script.
 
-The checks ran 959 Python tests successfully. The 44 skips include hardware-specific inherited test cases
+The launcher also ran in an isolated ARM64 guest with simulated device files and hardware calls.
+Withholding the wheel files caused the setup panel to report a package failure. Restoring the files
+and simulating a tap retried the installation. The real build script then opened the spinner and
+reached a substitute for the manager after an SCons dry run. No driving services started. Separate
+ARM64 checks linked the logger, encoder and bootlog binaries and loaded the messaging, vision,
+state estimation and longitudinal solver modules.
+
+The checks ran 1,000 Python tests successfully. The 44 skips include hardware-specific inherited test cases
 and a missing recorded route. The model test checks both ONNX digests, state-buffer swaps, predictions,
 driver-state messages and finite results from the synthetic pre-AP planner. Synthetic frames do not measure
 real driving quality or detection accuracy.

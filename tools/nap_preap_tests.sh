@@ -20,7 +20,7 @@ bash setup_c3_preap.sh --check
 if [ -f c3_release.json ]; then
   python tools/release/check_tici_source.py
 fi
-python -m pytest -q --tb=short -o addopts='' c3_third_party/test_check.py
+python -m pytest -q --tb=short -o addopts='' c3_third_party/test_check.py c3_third_party/test_startup.py
 python panda/tests/dos/verify_build.py
 openpilot/selfdrive/pandad/tests/test_pandad_canprotocol
 python -m pytest -q --tb=short -o addopts='' panda/tests/usbprotocol panda/tests/test_build.py
@@ -64,4 +64,5 @@ with OpenpilotPrefix():
   openpilot/sunnypilot/selfdrive/car/tesla/preap/tools/tests/test_pedal_wizard_ui.py \
   openpilot/sunnypilot/selfdrive/car/tests/test_tesla_settings_pedal_bus.py \
   openpilot/system/manager/test/test_manager.py \
+  openpilot/system/hardware/tests/test_fan_controller.py \
   openpilot/system/hardware/tests/test_power_monitoring.py

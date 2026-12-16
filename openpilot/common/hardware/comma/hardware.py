@@ -92,12 +92,21 @@ class HardwareComma(HardwareBase):
       return None
     return Amplifier()
 
+  @cached_property
+  def _tici_modem(self):
+    from openpilot.common.hardware.comma.tici_modem import TiciModem
+    return TiciModem()
+
   def get_modem_state(self) -> dict:
     try:
       with open(MODEM_STATE_PATH) as f:
-        return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-      return {}
+        state = json.load(f)
+        if isinstance(state, dict) and state:
+          return state
+    except (OSError, ValueError):
+      pass
+    # AGNOS 12.6/12.8 run ModemManager and do not publish this file.
+    return self._tici_modem.read() if self.get_device_type() == "tici" else {}
 
   def get_os_version(self):
     with open("/VERSION") as f:

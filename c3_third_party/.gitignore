@@ -4,3 +4,5 @@
 !requirements-c3.txt
 !check.py
 !test_check.py
+!startup.py
+!test_startup.py
